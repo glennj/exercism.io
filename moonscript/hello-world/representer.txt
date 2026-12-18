@@ -1,0 +1,1 @@
+{ `Call{ `Id "IDENT_1", `String "moonscript" }, `Local{ { `Id "IDENT_2" }, {  } }, `Set{ { `Id "IDENT_2" }, { `Function{ {  }, { `Return{ `String "Hello, World!" } } } } }, `Return{ `Table{ `Pair{ `String "hello", `Id "IDENT_2" } } } }
