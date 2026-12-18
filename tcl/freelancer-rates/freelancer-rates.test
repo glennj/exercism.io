@@ -1,0 +1,88 @@
+#!/usr/bin/env tclsh
+package require tcltest
+namespace import ::tcltest::*
+source testHelpers.tcl
+
+# Uncomment next line to view test durations.
+#configure -verbose {body error usec}
+
+############################################################
+source "freelancer-rates.tcl"
+
+
+# 1. Calculate the daily rate
+
+test freelancer-rates-1.1 "day rate from integer hourly rate" -body {
+    dayRate 89
+} -returnCodes ok -result 712.0
+
+test freelancer-rates-1.2 "day rate from fractional hourly rate" -body {
+    dayRate 25.5
+} -returnCodes ok -result 204.0
+
+# 2. Calculate a discounted price
+
+test freelancer-rates-2.1 "apply integer discount" -body {
+    applyDiscount 150 10
+} -returnCodes ok -result 135.0
+
+test freelancer-rates-2.2 "apply fractional discount" -body {
+    applyDiscount 140.0 10.5
+} -returnCodes ok -result 125.3
+
+test freelancer-rates-2.3 "apply zero discount" -body {
+    applyDiscount 100 0
+} -returnCodes ok -result 100.0
+
+# 3. Calculate the monthly rate
+
+test freelancer-rates-3.1 "monthly rate with zero discount" -body {
+    monthlyRate 89 0
+} -returnCodes ok -result 15664
+
+test freelancer-rates-3.2 "monthly rate rounds fractional result up" -body {
+    monthlyRate 89 42
+} -returnCodes ok -result 9086
+
+test freelancer-rates-3.3 "monthly rate with steep discount rounds up" -body {
+    monthlyRate 16 70
+} -returnCodes ok -result 845
+
+test freelancer-rates-3.4 "monthly rate with fractional hourly rate and discount" -body {
+    monthlyRate 25.5 10.5
+} -returnCodes ok -result 4017
+
+# 4. Calculate the number of workdays in a budget
+
+test freelancer-rates-4.1 "days in budget rounds down" -body {
+    daysInBudget 20000 89 20
+} -returnCodes ok -result 35
+
+test freelancer-rates-4.2 "days in budget with underscore-separated large budget" -body {
+    daysInBudget 1_000_000 89 10
+} -returnCodes ok -result 1560
+
+test freelancer-rates-4.3 "days in budget when budget is less than one day" -body {
+    daysInBudget 500 89 0
+} -returnCodes ok -result 0
+
+# 5. Adjust billable days
+
+test freelancer-rates-5.1 "adjust billable days adds positive delta" -body {
+    adjustBillableDays 10 5
+} -returnCodes ok -result 15
+
+test freelancer-rates-5.2 "adjust billable days subtracts negative delta" -body {
+    adjustBillableDays 10 -3
+} -returnCodes ok -result 7
+
+test freelancer-rates-5.3 "adjust billable days with zero delta" -body {
+    adjustBillableDays 10 0
+} -returnCodes ok -result 10
+
+test freelancer-rates-5.4 "adjust billable days supports arbitrary-precision integers" -body {
+    adjustBillableDays 100000000000000000000 1
+} -returnCodes ok -result 100000000000000000001
+
+
+cleanupTests
