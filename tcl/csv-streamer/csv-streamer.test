@@ -1,0 +1,156 @@
+#!/usr/bin/env tclsh
+package require tcltest
+namespace import ::tcltest::*
+source testHelpers.tcl
+
+source "csv-streamer.tcl"
+
+# 1. Read a file with explicit encoding
+
+test csv-streamer-1.1 "readFileText reads UTF-8 text" -setup {
+    set tmpRoot [makeDirectory "csv_read_utf8"]
+    set filePath [file join $tmpRoot "sample.csv"]
+    set f [open $filePath "w"]
+    chan configure $f -encoding utf-8 -translation lf
+    puts $f "name,city"
+    puts $f "Renée,Montréal"
+    close $f
+} -body {
+    readFileText $filePath
+} -cleanup {
+    removeDirectory "csv_read_utf8"
+} -returnCodes ok -result "name,city\nRenée,Montréal\n"
+
+test csv-streamer-1.2 "readFileText respects custom encoding" -setup {
+    set tmpRoot [makeDirectory "csv_read_latin1"]
+    set filePath [file join $tmpRoot "latin1.txt"]
+    set f [open $filePath "w"]
+    chan configure $f -encoding iso8859-1 -translation lf
+    puts -nonewline $f "café"
+    close $f
+} -body {
+    readFileText $filePath "iso8859-1"
+} -cleanup {
+    removeDirectory "csv_read_latin1"
+} -returnCodes ok -result "café"
+
+test csv-streamer-1.3 "readFileText raises an error on invalid UTF-8 with strict profile" -setup {
+    set tmpRoot [makeDirectory "csv_read_bad_utf8"]
+    set filePath [file join $tmpRoot "bad.bin"]
+    set f [open $filePath "wb"]
+    puts -nonewline $f "\xFF\xFE"
+    close $f
+} -body {
+    readFileText $filePath "utf-8"
+} -cleanup {
+    removeDirectory "csv_read_bad_utf8"
+} -returnCodes error -match glob -result "*"
+
+# 2. Write CSV lines with line-ending translation
+
+test csv-streamer-2.1 "writeCsvLines writes lines with LF translation by default" -setup {
+    set tmpRoot [makeDirectory "csv_write_lf"]
+    set filePath [file join $tmpRoot "out.csv"]
+} -body {
+    writeCsvLines $filePath [list "id,name" "1,Ada" "2,Grace"]
+    set f [open $filePath "rb"]
+    set raw [read $f]
+    close $f
+    set raw
+} -cleanup {
+    removeDirectory "csv_write_lf"
+} -returnCodes ok -result "id,name\n1,Ada\n2,Grace\n"
+
+test csv-streamer-2.2 "writeCsvLines supports CRLF line endings" -setup {
+    set tmpRoot [makeDirectory "csv_write_crlf"]
+    set filePath [file join $tmpRoot "win.csv"]
+} -body {
+    writeCsvLines $filePath [list "a,b" "1,2"] "crlf"
+    set f [open $filePath "rb"]
+    set raw [read $f]
+    close $f
+    set raw
+} -cleanup {
+    removeDirectory "csv_write_crlf"
+} -returnCodes ok -result "a,b\r\n1,2\r\n"
+
+# 3. Count non-empty data lines
+
+test csv-streamer-3.1 "countDataLines counts non-blank lines" -setup {
+    set tmpRoot [makeDirectory "csv_count_lines"]
+    set filePath [file join $tmpRoot "data.csv"]
+    writeCsvLines $filePath [list "id,val" "" "1,ok" "   " "2,done"]
+} -body {
+    countDataLines $filePath
+} -cleanup {
+    removeDirectory "csv_count_lines"
+} -returnCodes ok -result 3
+
+test csv-streamer-3.2 "countDataLines returns 0 for an empty file" -setup {
+    set tmpRoot [makeDirectory "csv_count_empty"]
+    set filePath [file join $tmpRoot "empty.csv"]
+    writeCsvLines $filePath [list]
+} -body {
+    countDataLines $filePath
+} -cleanup {
+    removeDirectory "csv_count_empty"
+} -returnCodes ok -result 0
+
+# 4. Filter and stream CSV rows
+
+test csv-streamer-4.1 "filterCsvRows keeps header and rows matching prefix" -setup {
+    set tmpRoot [makeDirectory "csv_filter_rows"]
+    set inPath [file join $tmpRoot "in.csv"]
+    set outPath [file join $tmpRoot "out.csv"]
+    writeCsvLines $inPath [list "dept,name" "eng,Ada" "sales,Bob" "eng,Grace" "ops,Eve"]
+} -body {
+    set count [filterCsvRows $inPath $outPath "eng,"]
+    list $count [readFileText $outPath]
+} -cleanup {
+    removeDirectory "csv_filter_rows"
+} -returnCodes ok -result [list 3 "dept,name\neng,Ada\neng,Grace\n"]
+
+test csv-streamer-4.2 "filterCsvRows handles an empty input file" -setup {
+    set tmpRoot [makeDirectory "csv_filter_empty"]
+    set inPath [file join $tmpRoot "empty.csv"]
+    set outPath [file join $tmpRoot "out.csv"]
+    writeCsvLines $inPath [list]
+} -body {
+    set count [filterCsvRows $inPath $outPath "eng,"]
+    list $count [readFileText $outPath]
+} -cleanup {
+    removeDirectory "csv_filter_empty"
+} -returnCodes ok -result [list 0 ""]
+
+test csv-streamer-4.3 "filterCsvRows writes only the header when no data rows match" -setup {
+    set tmpRoot [makeDirectory "csv_filter_header_only"]
+    set inPath [file join $tmpRoot "in.csv"]
+    set outPath [file join $tmpRoot "out.csv"]
+    writeCsvLines $inPath [list "dept,name" "sales,Bob" "ops,Eve"]
+} -body {
+    set count [filterCsvRows $inPath $outPath "eng,"]
+    list $count [readFileText $outPath]
+} -cleanup {
+    removeDirectory "csv_filter_header_only"
+} -returnCodes ok -result [list 1 "dept,name\n"]
+
+# 5. Copy a binary stream
+
+test csv-streamer-5.1 "copyStream copies raw bytes and returns byte count" -setup {
+    set tmpRoot [makeDirectory "csv_copy_stream"]
+    set inPath [file join $tmpRoot "src.bin"]
+    set outPath [file join $tmpRoot "dst.bin"]
+    set f [open $inPath "wb"]
+    puts -nonewline $f "ABC\x00\xFF\r\nXYZ"
+    close $f
+} -body {
+    set bytes [copyStream $inPath $outPath]
+    set f [open $outPath "rb"]
+    set copied [read $f]
+    close $f
+    list $bytes [string equal $copied "ABC\x00\xFF\r\nXYZ"]
+} -cleanup {
+    removeDirectory "csv_copy_stream"
+} -returnCodes ok -result [list 10 1]
+
+cleanupTests

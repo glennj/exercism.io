@@ -1,0 +1,108 @@
+#!/usr/bin/env tclsh
+package require tcltest
+namespace import ::tcltest::*
+source testHelpers.tcl
+
+# Uncomment next line to view test durations.
+#configure -verbose {body error usec}
+
+############################################################
+source "bird-watcher.tcl"
+
+
+# 1. Calculate the total number of visiting birds
+
+test bird-watcher-1.1 "total bird count for an empty log" -body {
+    totalBirdCount {}
+} -returnCodes ok -result 0
+
+test bird-watcher-1.2 "total bird count for a quiet week" -body {
+    totalBirdCount {0 0 1 0 0 1 0}
+} -returnCodes ok -result 2
+
+test bird-watcher-1.3 "total bird count across two weeks" -body {
+    totalBirdCount {2 5 0 7 4 1 3 0 2 5 0 1 3 1}
+} -returnCodes ok -result 34
+
+# 2. Calculate the number of visiting birds in a specific week
+
+test bird-watcher-2.1 "birds in first week" -body {
+    birdsInWeek {2 5 0 7 4 1 3 0 2 5 0 1 3 1} 1
+} -returnCodes ok -result 22
+
+test bird-watcher-2.2 "birds in second week" -body {
+    birdsInWeek {2 5 0 7 4 1 3 0 2 5 0 1 3 1} 2
+} -returnCodes ok -result 12
+
+test bird-watcher-2.3 "birds in middle week of multi-week log" -body {
+    birdsInWeek {3 0 5 1 0 4 1 0 8 6 3 4 0 2 1 2 1 0 0 3 2} 2
+} -returnCodes ok -result 23
+
+# 3. Fix a counting mistake
+
+test bird-watcher-3.1 "fix bird count log for even-length list" -body {
+    fixBirdCountLog {2 5 0 7 4 1}
+} -returnCodes ok -result {3 5 1 7 5 1}
+
+test bird-watcher-3.2 "fix bird count log for odd-length list" -body {
+    fixBirdCountLog {4 0 2 1 3}
+} -returnCodes ok -result {5 0 3 1 4}
+
+test bird-watcher-3.3 "fix bird count log for single day" -body {
+    fixBirdCountLog {0}
+} -returnCodes ok -result {1}
+
+test bird-watcher-3.4 "fix bird count log for empty list" -body {
+    fixBirdCountLog {}
+} -returnCodes ok -result {}
+
+# 4. Find how many days it took to reach a target bird count
+
+test bird-watcher-4.1 "days to target when target is zero" -body {
+    daysToTarget {2 5 0 7 4 1} 0
+} -returnCodes ok -result 0
+
+test bird-watcher-4.2 "days to target when target is negative" -body {
+    daysToTarget {2 5 0 7 4 1} -5
+} -returnCodes ok -result 0
+
+test bird-watcher-4.3 "days to target reached on first day" -body {
+    daysToTarget {4 5 0 7 4 1} 3
+} -returnCodes ok -result 1
+
+test bird-watcher-4.4 "days to target reached mid-log" -body {
+    daysToTarget {2 5 0 7 4 1} 10
+} -returnCodes ok -result 4
+
+test bird-watcher-4.5 "days to target reached exactly on final day" -body {
+    daysToTarget {2 5 0 7 4 1} 19
+} -returnCodes ok -result 6
+
+test bird-watcher-4.6 "days to target returns -1 when target is not reached" -body {
+    daysToTarget {2 5 0 7 4 1} 30
+} -returnCodes ok -result -1
+
+test bird-watcher-4.7 "days to target on empty list returns -1 for positive target" -body {
+    daysToTarget {} 5
+} -returnCodes ok -result -1
+
+# 5. Sum bird counts on busy days before a camera outage
+
+test bird-watcher-5.1 "busy day total with no outage" -body {
+    busyDayTotal {2 5 0 7 4 6 3}
+} -returnCodes ok -result 18
+
+test bird-watcher-5.2 "busy day total stops at camera outage -1" -body {
+    busyDayTotal {6 2 5 4 -1 8 9}
+} -returnCodes ok -result 11
+
+test bird-watcher-5.3 "busy day total when outage occurs on day one" -body {
+    busyDayTotal {-1 7 8 9}
+} -returnCodes ok -result 0
+
+test bird-watcher-5.4 "busy day total when all days are quiet" -body {
+    busyDayTotal {0 4 2 3 1}
+} -returnCodes ok -result 0
+
+
+cleanupTests

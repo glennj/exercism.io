@@ -1,0 +1,136 @@
+#!/usr/bin/env tclsh
+package require tcltest
+namespace import ::tcltest::*
+source testHelpers.tcl
+
+# Uncomment next line to view test durations.
+#configure -verbose {body error usec}
+
+############################################################
+source "annalyns-infiltration.tcl"
+
+
+# 1. Check if a fast attack can be made
+
+test annalyns-infiltration-1.1 "fast attack cannot be made when knight is awake" -body {
+    canFastAttack true
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-1.2 "fast attack can be made when knight is sleeping" -body {
+    canFastAttack false
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-1.3 "fast attack accepts yes and no boolean literals" -body {
+    list [canFastAttack yes] [canFastAttack no]
+} -returnCodes ok -result {0 1}
+
+# 2. Check if the group can be spied upon
+
+test annalyns-infiltration-2.1 "cannot spy when everyone is sleeping" -body {
+    canSpy false false false
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-2.2 "can spy when only knight is awake" -body {
+    canSpy 1 0 0
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-2.3 "can spy when only archer is awake" -body {
+    canSpy no yes no
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-2.4 "can spy when only prisoner is awake" -body {
+    canSpy off off on
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-2.5 "can spy when everyone is awake" -body {
+    canSpy true true true
+} -returnCodes ok -result 1
+
+# 3. Check if the prisoner can be signaled
+
+test annalyns-infiltration-3.1 "can signal prisoner when archer is sleeping and prisoner is awake" -body {
+    canSignalPrisoner false true
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-3.2 "cannot signal prisoner when archer is awake and prisoner is sleeping" -body {
+    canSignalPrisoner true false
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-3.3 "cannot signal prisoner when both are sleeping" -body {
+    canSignalPrisoner 0 0
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-3.4 "cannot signal prisoner when both are awake" -body {
+    canSignalPrisoner yes yes
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-3.5 "can signal prisoner accepts off and on literals" -body {
+    canSignalPrisoner off on
+} -returnCodes ok -result 1
+
+# 4. Check if the prisoner can be freed
+
+test annalyns-infiltration-4.1 "cannot free prisoner when everyone is sleeping and dog is absent" -body {
+    canFreePrisoner false false false false
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-4.2 "can free prisoner when everyone is sleeping and dog is present" -body {
+    canFreePrisoner false false false true
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-4.3 "can free prisoner with dog when knight is awake and archer is sleeping" -body {
+    canFreePrisoner true false false true
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-4.4 "cannot free prisoner with dog when archer is awake" -body {
+    canFreePrisoner false true true true
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-4.5 "can free prisoner without dog when only prisoner is awake" -body {
+    canFreePrisoner false false true false
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-4.6 "cannot free prisoner without dog when knight and prisoner are awake" -body {
+    canFreePrisoner yes no yes no
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-4.7 "cannot free prisoner without dog when archer and prisoner are awake" -body {
+    canFreePrisoner off on on off
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-4.8 "cannot free prisoner when only archer is awake and dog is absent" -body {
+    canFreePrisoner false true false false
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-4.9 "cannot free prisoner with dog when both knight and archer are awake" -body {
+    canFreePrisoner true true false true
+} -returnCodes ok -result 0
+
+# 5. Validate a scout report
+
+test annalyns-infiltration-5.1 "valid report with true, false, 1, and 0" -body {
+    isValidReport true false 1 0
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-5.2 "valid report with case-insensitive yes, no, on, and off" -body {
+    isValidReport YES no On OFF
+} -returnCodes ok -result 1
+
+test annalyns-infiltration-5.3 "invalid report with unrecognized word" -body {
+    isValidReport true maybe false yes
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-5.4 "invalid report with empty string" -body {
+    isValidReport true false "" no
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-5.5 "invalid report with non-boolean integer" -body {
+    isValidReport 1 0 42 0
+} -returnCodes ok -result 0
+
+test annalyns-infiltration-5.6 "invalid report when first or fourth entry is invalid" -body {
+    list [isValidReport "bad" 0 1 0] [isValidReport 1 0 1 " "]
+} -returnCodes ok -result {0 0}
+
+
+cleanupTests

@@ -1,0 +1,156 @@
+#!/usr/bin/env tclsh
+package require tcltest
+namespace import ::tcltest::*
+source testHelpers.tcl
+
+# Uncomment next line to view test durations.
+#configure -verbose {body error usec}
+
+############################################################
+source "cars-assemble.tcl"
+
+
+# 1. Calculate the production rate per hour
+
+test cars-assemble-1.1 "production rate for speed 0" -body {
+    productionRatePerHour 0
+} -returnCodes ok -result 0.0
+
+test cars-assemble-1.2 "production rate for speed 1" -body {
+    productionRatePerHour 1
+} -returnCodes ok -result 221.0
+
+test cars-assemble-1.3 "production rate for speed 4" -body {
+    productionRatePerHour 4
+} -returnCodes ok -result 884.0
+
+test cars-assemble-1.4 "production rate for speed 7" -body {
+    productionRatePerHour 7
+} -returnCodes ok -result 1392.3
+
+test cars-assemble-1.5 "production rate for speed 9" -body {
+    productionRatePerHour 9
+} -returnCodes ok -result 1591.2
+
+test cars-assemble-1.6 "production rate for speed 10" -body {
+    productionRatePerHour 10
+} -returnCodes ok -result 1701.7
+
+test cars-assemble-1.7 "production rate for speed 5" -body {
+    productionRatePerHour 5
+} -returnCodes ok -result 994.5
+
+test cars-assemble-1.8 "production rate for speed 6" -body {
+    productionRatePerHour 6
+} -returnCodes ok -result 1193.4
+
+test cars-assemble-1.9 "production rate for speed 8" -body {
+    productionRatePerHour 8
+} -returnCodes ok -result 1591.2
+
+# 2. Calculate the number of working items produced per minute
+
+test cars-assemble-2.1 "working items per minute for speed 0" -body {
+    workingItemsPerMinute 0
+} -returnCodes ok -result 0
+
+test cars-assemble-2.2 "working items per minute for speed 1" -body {
+    workingItemsPerMinute 1
+} -returnCodes ok -result 3
+
+test cars-assemble-2.3 "working items per minute for speed 5" -body {
+    workingItemsPerMinute 5
+} -returnCodes ok -result 16
+
+test cars-assemble-2.4 "working items per minute for speed 8" -body {
+    workingItemsPerMinute 8
+} -returnCodes ok -result 26
+
+test cars-assemble-2.5 "working items per minute for speed 9" -body {
+    workingItemsPerMinute 9
+} -returnCodes ok -result 26
+
+test cars-assemble-2.6 "working items per minute for speed 10" -body {
+    workingItemsPerMinute 10
+} -returnCodes ok -result 28
+
+test cars-assemble-2.7 "working items per minute for speed 6" -body {
+    workingItemsPerMinute 6
+} -returnCodes ok -result 19
+
+# 3. Classify the speed band
+
+test cars-assemble-3.1 "speed band for idle speed 0" -body {
+    speedBand 0
+} -returnCodes ok -result "idle"
+
+test cars-assemble-3.2 "speed band for low speeds 1 and 4" -body {
+    list [speedBand 1] [speedBand 4]
+} -returnCodes ok -result {low low}
+
+test cars-assemble-3.3 "speed band for medium speeds 5 and 8" -body {
+    list [speedBand 5] [speedBand 8]
+} -returnCodes ok -result {medium medium}
+
+test cars-assemble-3.4 "speed band for high speeds 9 and 10" -body {
+    list [speedBand 9] [speedBand 10]
+} -returnCodes ok -result {high high}
+
+test cars-assemble-3.5 "speed band for negative speed" -body {
+    speedBand -1
+} -returnCodes ok -result "invalid"
+
+test cars-assemble-3.6 "speed band for out-of-range speed" -body {
+    speedBand 11
+} -returnCodes ok -result "invalid"
+
+# 4. Check the shift quota status
+
+test cars-assemble-4.1 "status label when working items meets quota exactly" -body {
+    statusLabel 15
+} -returnCodes ok -result "quota met"
+
+test cars-assemble-4.2 "status label when working items exceeds quota" -body {
+    statusLabel 28
+} -returnCodes ok -result "quota met"
+
+test cars-assemble-4.3 "status label when working items is below quota" -body {
+    statusLabel 14
+} -returnCodes ok -result "below quota"
+
+test cars-assemble-4.4 "status label when working items is zero" -body {
+    statusLabel 0
+} -returnCodes ok -result "below quota"
+
+# 5. Classify a diagnostic alert code
+
+test cars-assemble-5.1 "classify normal alert code" -body {
+    classifyAlert "OK_LINE_RUNNING"
+} -returnCodes ok -result "normal"
+
+test cars-assemble-5.2 "classify warning alert code" -body {
+    classifyAlert "WARN_TEMP_HIGH"
+} -returnCodes ok -result "warning"
+
+test cars-assemble-5.3 "classify critical alert code" -body {
+    classifyAlert "ERR_SENSOR_FAULT"
+} -returnCodes ok -result "critical"
+
+test cars-assemble-5.4 "classify unknown alert code" -body {
+    classifyAlert "INFO_HEARTBEAT"
+} -returnCodes ok -result "unknown"
+
+test cars-assemble-5.5 "classify empty alert code" -body {
+    classifyAlert ""
+} -returnCodes ok -result "unknown"
+
+test cars-assemble-5.6 "classify alert code with prefix only in middle" -body {
+    classifyAlert "NOT_OK_1"
+} -returnCodes ok -result "unknown"
+
+test cars-assemble-5.7 "classify alert code starting with hyphen" -body {
+    classifyAlert "-WARN_LOW"
+} -returnCodes ok -result "unknown"
+
+
+cleanupTests

@@ -1,0 +1,184 @@
+#!/usr/bin/env tclsh
+package require tcltest
+namespace import ::tcltest::*
+source testHelpers.tcl
+
+# Uncomment next line to view test durations.
+#configure -verbose {body error usec}
+
+############################################################
+source "custom-control-flow.tcl"
+
+
+# 1. Run a block with temporary state
+
+test custom-control-flow-1.1 "temporarily overrides an existing variable and restores it" -body {
+    set mode "prod"
+    set inside [with_temp_state mode "debug" {
+        set mode
+    }]
+    list $inside $mode
+} -returnCodes ok -result {debug prod}
+
+test custom-control-flow-1.2 "creates an unset variable temporarily and unsets it afterward" -body {
+    unset -nocomplain tempFlag
+    set inside [with_temp_state tempFlag "on" {
+        set tempFlag
+    }]
+    list $inside [info exists tempFlag]
+} -returnCodes ok -result {on 0}
+
+test custom-control-flow-1.3 "restores state when body raises an error" -body {
+    set mode "prod"
+    set failed [catch {
+        with_temp_state mode "broken" {
+            error "boom"
+        }
+    } msg]
+    list $failed $msg $mode
+} -returnCodes ok -result {1 boom prod}
+
+test custom-control-flow-1.4 "propagates return from the caller procedure and restores state" -body {
+    proc caller_with_temp {} {
+        set mode "prod"
+        with_temp_state mode "early" {
+            if {$mode eq "early"} {
+                return "returned:$mode"
+            }
+        }
+        return "unreachable"
+    }
+    set out [caller_with_temp]
+    rename caller_with_temp ""
+    set out
+} -returnCodes ok -result "returned:early"
+
+test custom-control-flow-1.5 "propagates break and continue to an enclosing loop" -body {
+    set mode "prod"
+    set seen {}
+    foreach item {1 2 3 4} {
+        with_temp_state mode "loop" {
+            if {$item == 2} { continue }
+            if {$item == 4} { break }
+            lappend seen "$mode:$item"
+        }
+    }
+    list $seen $mode
+} -returnCodes ok -result {{loop:1 loop:3} prod}
+
+
+# 2. Retry a failing block
+
+test custom-control-flow-2.1 "returns result immediately when first attempt succeeds" -body {
+    set tries 0
+    set res [retry 3 {
+        incr tries
+        set out "ok"
+    }]
+    list $res $tries
+} -returnCodes ok -result {ok 1}
+
+test custom-control-flow-2.2 "retries on error and succeeds on a later attempt" -body {
+    set tries 0
+    set res [retry 4 {
+        incr tries
+        if {$tries < 3} {
+            error "transient failure"
+        }
+        set out "recovered"
+    }]
+    list $res $tries
+} -returnCodes ok -result {recovered 3}
+
+test custom-control-flow-2.3 "re-throws the last error after exhausting maxAttempts" -body {
+    set tries 0
+    set code [catch {
+        retry 3 {
+            incr tries
+            throw {NET TIMEOUT} "attempt $tries failed"
+        }
+    } msg opts]
+    list $code $msg [dict get $opts -errorcode] $tries
+} -returnCodes ok -result {1 {attempt 3 failed} {NET TIMEOUT} 3}
+
+test custom-control-flow-2.4 "propagates early return without retrying" -body {
+    proc caller_retry {} {
+        set tries 0
+        retry 5 {
+            incr tries
+            return "early:$tries"
+        }
+        return "unreachable"
+    }
+    set out [caller_retry]
+    rename caller_retry ""
+    set out
+} -returnCodes ok -result "early:1"
+
+test custom-control-flow-2.5 "raises an error when maxAttempts is less than 1" -body {
+    retry 0 {
+        set x 1
+    }
+} -returnCodes error -result "maxAttempts must be at least 1"
+
+
+# 3. Implement a post-test repeat_until loop
+
+test custom-control-flow-3.1 "executes body at least once even when condition is initially true" -body {
+    set count 0
+    repeat_until {
+        incr count
+    } {$count >= 0}
+    set count
+} -returnCodes ok -result 1
+
+test custom-control-flow-3.2 "loops until condition becomes true" -body {
+    set count 0
+    set log {}
+    repeat_until {
+        incr count
+        lappend log $count
+    } {$count >= 4}
+    set log
+} -returnCodes ok -result {1 2 3 4}
+
+test custom-control-flow-3.3 "handles continue and break inside repeat_until" -body {
+    set i 0
+    set collected {}
+    repeat_until {
+        incr i
+        if {$i == 2} { continue }
+        if {$i == 5} { break }
+        lappend collected $i
+    } {$i >= 10}
+    list $i $collected
+} -returnCodes ok -result {5 {1 3 4}}
+
+test custom-control-flow-3.4 "propagates return and error out of repeat_until" -body {
+    proc caller_repeat {} {
+        set i 0
+        repeat_until {
+            incr i
+            if {$i == 2} {
+                return "stopped:$i"
+            }
+        } {$i >= 10}
+        return "unreachable"
+    }
+    set out [caller_repeat]
+    rename caller_repeat ""
+    set out
+} -returnCodes ok -result "stopped:2"
+
+
+# 4. Compute a tail-recursive sum with tailcall
+
+test custom-control-flow-4.1 "sums 1 through n for small and zero inputs" -body {
+    list [sum_tail 0] [sum_tail -3] [sum_tail 1] [sum_tail 10]
+} -returnCodes ok -result {0 0 1 55}
+
+test custom-control-flow-4.2 "handles large n beyond the default recursion limit" -body {
+    sum_tail 5000
+} -returnCodes ok -result 12502500
+
+cleanupTests

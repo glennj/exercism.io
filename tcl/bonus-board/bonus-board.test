@@ -1,0 +1,91 @@
+#!/usr/bin/env tclsh
+package require tcltest
+namespace import ::tcltest::*
+source testHelpers.tcl
+
+# Uncomment next line to view test durations.
+#configure -verbose {body error usec}
+
+############################################################
+source "bonus-board.tcl"
+
+
+# 1. Format the score board
+
+test bonus-board-1.1 "formatBoard returns formatted lines in insertion order" -body {
+    formatBoard {{The Best Ever} 1000000 Ada 2500}
+} -returnCodes ok -result {{The Best Ever: 1000000} {Ada: 2500}}
+
+test bonus-board-1.2 "formatBoard keeps insertion order for more players" -body {
+    formatBoard {Grace 3000 Ada 2500 Linus 100}
+} -returnCodes ok -result {{Grace: 3000} {Ada: 2500} {Linus: 100}}
+
+test bonus-board-1.3 "formatBoard returns an empty list for an empty board" -body {
+    formatBoard [dict create]
+} -returnCodes ok -result {}
+
+# 2. Apply a Monday bonus
+
+test bonus-board-2.1 "applyMondayBonus adds 100 to every score" -body {
+    applyMondayBonus {{The Best Ever} 1000000 Ada 2500}
+} -returnCodes ok -result {{The Best Ever} 1000100 Ada 2600}
+
+test bonus-board-2.2 "applyMondayBonus keeps insertion order and handles a score of 0" -body {
+    applyMondayBonus {Grace 3000 Linus 0 Ada 2500}
+} -returnCodes ok -result {Grace 3100 Linus 100 Ada 2600}
+
+test bonus-board-2.3 "applyMondayBonus handles an empty board" -body {
+    applyMondayBonus [dict create]
+} -returnCodes ok -result {}
+
+# 3. List active players
+
+test bonus-board-3.1 "activePlayers skips players with a score of 0" -body {
+    activePlayers {Ada 2500 Grace 0 Linus 100 Ken 0}
+} -returnCodes ok -result {Ada Linus}
+
+test bonus-board-3.2 "activePlayers returns an empty list when every score is 0" -body {
+    activePlayers {Grace 0 Ken 0}
+} -returnCodes ok -result {}
+
+test bonus-board-3.3 "activePlayers returns an empty list for an empty board" -body {
+    activePlayers [dict create]
+} -returnCodes ok -result {}
+
+test bonus-board-3.4 "activePlayers keeps players with a negative score" -body {
+    activePlayers {Ada -5 Grace 0}
+} -returnCodes ok -result Ada
+
+# 4. Find the first player below a minimum
+
+test bonus-board-4.1 "firstPlayerBelow returns the first matching player in insertion order" -body {
+    firstPlayerBelow {Ada 2500 Grace 400 Linus 100} 500
+} -returnCodes ok -result Grace
+
+test bonus-board-4.2 "firstPlayerBelow returns an empty string when no score is below the minimum" -body {
+    firstPlayerBelow {Ada 2500 Grace 400} 100
+} -returnCodes ok -result {}
+
+test bonus-board-4.3 "firstPlayerBelow returns an empty string for an empty board" -body {
+    firstPlayerBelow [dict create] 100
+} -returnCodes ok -result {}
+
+test bonus-board-4.4 "firstPlayerBelow does not match a score equal to the minimum" -body {
+    firstPlayerBelow {Ada 500 Grace 400} 500
+} -returnCodes ok -result Grace
+
+# 5. Keep the top players
+
+test bonus-board-5.1 "topPlayers keeps scores at or above the minimum" -body {
+    topPlayers {Ada 2500 Grace 400 Linus 100} 400
+} -returnCodes ok -result {Ada 2500 Grace 400}
+
+test bonus-board-5.2 "topPlayers returns an empty board when no score qualifies" -body {
+    topPlayers {Ada 2500 Grace 400} 5000
+} -returnCodes ok -result {}
+
+test bonus-board-5.3 "topPlayers keeps every player when all scores qualify" -body {
+    topPlayers {Ada 2500 Grace 400} 0
+} -returnCodes ok -result {Ada 2500 Grace 400}
+
+cleanupTests
